@@ -73,7 +73,7 @@
     // ---- Bên JSON ----
     { group: "Bên JSON", id: "jsonOpenToc", label: "Chọn sách / chương…", def: "", run: clickEl("#btnOpenToc") },
     { group: "Bên JSON", id: "jsonOpenLocal", label: "Mở file JSON từ máy (JSON 📂)", def: "", run: clickEl("#btnOpenJsonLocal") },
-    { group: "Bên JSON", id: "jsonModeCycle", label: "Đổi chế độ: Tóm tắt → Dịch → Phân tích → Cả ba", def: "", run: clickEl("#btnModeCycle") },
+    { group: "Bên JSON", id: "jsonModeCycle", label: "Đổi chế độ: Tóm tắt → Dịch → Phân tích → Bài tập → Tất cả", def: "", run: clickEl("#btnModeCycle") },
     { group: "Bên JSON", id: "jsonHighlight", label: "Highlight đoạn đang bôi đen (🖍)", def: "", run: clickEl("#btnJsonHighlight") },
     { group: "Bên JSON", id: "jsonUnderline", label: "Gạch chân đoạn đang bôi đen (U̲)", def: "", run: clickEl("#btnJsonUnderline") },
     { group: "Bên JSON", id: "jsonKanji", label: "Nhận diện Kanji viết tay (✍️)", def: "", run: clickEl("#btnKanjiTool") },
