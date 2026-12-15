@@ -56,7 +56,7 @@ const state = {
     raw: null,        // toàn bộ object JSON gốc (giữ nguyên field khác ngoài "pages")
     pages: [],       // mảng page object đã sort theo số trang
     pageIdx: 0,       // vị trí hiện tại trong mảng pages (0-based)
-    mode: "summary", // "summary" | "translation" | "analysis" | "all"
+    modes: ["summary"], // các phần đang được tích hiển thị: summary | translation | analysis | exercises
     activeField: null,  // "summary" | "translation" — vùng vừa bôi đen để Highlight/Gạch chân
     activeRange: null,
     editing: false,
@@ -74,8 +74,21 @@ const state = {
 
 const AUDIO_RATE_CYCLE = [1, 1.25, 1.5, 2, 0.75];
 
-const JSON_MODE_CYCLE = ["summary", "translation", "analysis", "all"];
-const JSON_MODE_LABEL = { summary: "Tóm tắt", translation: "Dịch", analysis: "Phân tích", all: "Cả ba" };
+const JSON_MODE_KEYS = ["summary", "translation", "analysis", "exercises"];
+const JSON_MODE_LABEL = { summary: "Tóm tắt", translation: "Dịch", analysis: "Phân tích", exercises: "Bài tập" };
+
+function hasMode(k) { return state.json.modes.includes(k); }
+
+// Đổi cấu hình cũ (chuỗi "all"/"translation"...) sang mảng mới
+function normalizeModes(m) {
+  if (Array.isArray(m)) {
+    const r = JSON_MODE_KEYS.filter((k) => m.includes(k));
+    return r.length ? r : ["summary"];
+  }
+  if (m === "all") return JSON_MODE_KEYS.slice();
+  if (JSON_MODE_KEYS.includes(m)) return [m];
+  return ["summary"];
+}
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -235,9 +248,9 @@ async function init() {
   bindSwipeNav($("#scrollB"), "B", true);
 
   // Khôi phục book/chapter/mode đã đọc lần trước
+  if (uiState && uiState.json) state.json.modes = normalizeModes(uiState.json.modes || uiState.json.mode);
+  setJsonModeButton();
   if (uiState && uiState.json && uiState.json.book && uiState.json.chapter) {
-    state.json.mode = uiState.json.mode || "summary";
-    setJsonModeButton(state.json.mode);
     loadChapter(uiState.json.book, uiState.json.chapter, uiState.json.pageIdx || 0).catch(() => {});
   }
 
@@ -261,7 +274,7 @@ function persistJsonUiState() {
       book: state.json.book,
       chapter: state.json.chapter,
       pageIdx: state.json.pageIdx,
-      mode: state.json.mode,
+      modes: state.json.modes,
     },
   }).catch(() => {});
 }
@@ -1115,14 +1128,7 @@ function bindJsonPane() {
   els.tocOverlay.addEventListener("click", closeToc);
   $("#btnTocBack").addEventListener("click", showTocBooks);
 
-  $("#btnModeCycle").addEventListener("click", () => {
-    if (blockIfEditing()) return;
-    const idx = JSON_MODE_CYCLE.indexOf(state.json.mode);
-    state.json.mode = JSON_MODE_CYCLE[(idx + 1) % JSON_MODE_CYCLE.length];
-    setJsonModeButton(state.json.mode);
-    renderJsonPage();
-    persistJsonUiState();
-  });
+  bindJsonModeMenu();
 
   bindJsonHlToolbar();
 
@@ -1138,9 +1144,57 @@ function bindJsonPane() {
   });
 }
 
-function setJsonModeButton(mode) {
+function setJsonModeButton() {
   const btn = $("#btnModeCycle");
-  if (btn) btn.textContent = JSON_MODE_LABEL[mode] || mode;
+  if (!btn) return;
+  const m = state.json.modes;
+  btn.textContent = (m.length === JSON_MODE_KEYS.length ? "Tất cả" : m.map((k) => JSON_MODE_LABEL[k]).join(" + ")) + " ▾";
+}
+
+function bindJsonModeMenu() {
+  const btn = $("#btnModeCycle");
+  const menu = document.createElement("div");
+  menu.id = "jsonModeMenu";
+  menu.className = "json-mode-menu hidden";
+  document.body.appendChild(menu);
+
+  const renderMenu = () => {
+    const allOn = state.json.modes.length === JSON_MODE_KEYS.length;
+    menu.innerHTML =
+      `<label class="jm-row jm-all"><input type="checkbox" data-k="all" ${allOn ? "checked" : ""}> Tất cả</label>` +
+      JSON_MODE_KEYS.map((k) =>
+        `<label class="jm-row"><input type="checkbox" data-k="${k}" ${hasMode(k) ? "checked" : ""}> ${JSON_MODE_LABEL[k]}</label>`
+      ).join("");
+  };
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (blockIfEditing()) return;
+    if (!menu.classList.contains("hidden")) { menu.classList.add("hidden"); return; }
+    renderMenu();
+    const r = btn.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 190)) + "px";
+    menu.style.top = (r.bottom + 4) + "px";
+    menu.classList.remove("hidden");
+  });
+
+  menu.addEventListener("click", (e) => e.stopPropagation());
+  menu.addEventListener("change", (e) => {
+    const k = e.target.dataset.k;
+    let next;
+    if (k === "all") {
+      next = e.target.checked ? JSON_MODE_KEYS.slice() : ["summary"];
+    } else {
+      next = JSON_MODE_KEYS.filter((x) => (x === k ? e.target.checked : hasMode(x)));
+    }
+    if (!next.length) { renderMenu(); return; } // không cho bỏ tích ô cuối cùng
+    state.json.modes = next;
+    renderMenu();
+    setJsonModeButton();
+    renderJsonPage();
+    persistJsonUiState();
+  });
+  document.addEventListener("click", () => menu.classList.add("hidden"));
 }
 
 function handleJsonNav(act) {
@@ -1474,29 +1528,62 @@ function renderAnalysisList(items, cls) {
   }).join("");
 }
 
+// Bài tập (trường "exercises" là 1 chuỗi, mỗi câu 1 khối cách nhau dòng trống):
+//   Câu 1: <đáp án> / Câu hoàn chỉnh: ... / Dịch: ... / Giải thích: ...
+// Dòng không có nhãn nối tiếp vào trường đang viết dở. Khối không nhận ra nhãn nào -> hiện nguyên văn.
+function parseExerciseBlock(block) {
+  const item = { head: "", answer: "", sentence: "", translation: "", explain: "" };
+  let cur = null, recognized = false;
+  block.split(/\r?\n/).forEach((raw) => {
+    const line = raw.trim();
+    if (!line) return;
+    let m;
+    if ((m = line.match(/^Câu hoàn chỉnh\s*[:：]\s*(.*)$/i))) { cur = "sentence"; item.sentence = m[1]; recognized = true; }
+    else if ((m = line.match(/^Dịch\s*[:：]\s*(.*)$/i))) { cur = "translation"; item.translation = m[1]; recognized = true; }
+    else if ((m = line.match(/^Giải thích\s*[:：]\s*(.*)$/i))) { cur = "explain"; item.explain = m[1]; recognized = true; }
+    else if ((m = line.match(/^(Câu\s*[^:：]*?)\s*[:：]\s*(.*)$/i))) { cur = "answer"; item.head = m[1]; item.answer = m[2]; recognized = true; }
+    else if (cur) item[cur] += "\n" + line;
+    else item.answer += (item.answer ? "\n" : "") + line;
+  });
+  return recognized ? item : { raw: block.trim() };
+}
+
+function renderExercises(text) {
+  const blocks = String(text).split(/\r?\n\s*\r?\n/).map((b) => b.trim()).filter(Boolean);
+  return blocks.map((b) => {
+    const it = parseExerciseBlock(b);
+    if (it.raw !== undefined) return `<div class="an-item ex-item"><div class="ex-line">${escapeHtml(it.raw)}</div></div>`;
+    return `<div class="an-item ex-item">
+      <div class="ex-head"><span class="an-type">${escapeHtml(it.head || "Câu")}</span><span class="ex-answer">${escapeHtml(it.answer)}</span></div>
+      ${it.sentence ? `<div class="ex-sentence">${escapeHtml(it.sentence)}</div>` : ""}
+      ${it.translation ? `<div class="ex-translation">${escapeHtml(it.translation)}</div>` : ""}
+      ${it.explain ? `<div class="an-explain">${escapeHtml(it.explain)}</div>` : ""}
+    </div>`;
+  }).join("");
+}
+
 function renderJsonPage() {
   const j = state.json;
   const page = j.pages[j.pageIdx];
   if (!page) return;
   els.pageIndB.textContent = `${j.pageIdx + 1}/${j.pages.length} (tr.${page.page ?? "?"})`;
 
-  const mode = j.mode;
   let html = "";
-  if (mode === "summary" || mode === "all") {
+  if (hasMode("summary")) {
     const hasSummary = page.summary && page.summary.trim();
     html += `<div class="json-section">
       <div class="json-section-title">Tóm tắt</div>
       <div class="translation-text summary-text" data-field="summary">${hasSummary ? "" : "(chưa có tóm tắt)"}</div>
     </div>`;
   }
-  if (mode === "translation" || mode === "all") {
+  if (hasMode("translation")) {
     const hasTranslation = page.translation && page.translation.trim();
     html += `<div class="json-section">
       <div class="json-section-title">Bản dịch</div>
       <div class="translation-text" data-field="translation">${hasTranslation ? "" : "(chưa có bản dịch)"}</div>
     </div>`;
   }
-  if (mode === "analysis" || mode === "all") {
+  if (hasMode("analysis")) {
     const grammarHtml = renderAnalysisList(page.grammar, "grammar");
     const analysisHtml = renderAnalysisList(page.analysis, "analysis");
     html += `<div class="json-section">
@@ -1506,6 +1593,15 @@ function renderJsonPage() {
     <div class="json-section">
       <div class="json-section-title">Từ vựng / Slang / Idiom / Collocation / Cụm từ</div>
       ${analysisHtml || '<div class="an-empty">(không có)</div>'}
+    </div>`;
+  }
+  // Bài tập: JSON cũ không có trường "exercises" -> ở chế độ "Tất cả" ẩn hẳn mục này (không để
+  // mục trống), còn khi chủ động chọn "Bài tập" thì báo rõ trang này không có bài tập.
+  const hasExercises = !!(page.exercises && String(page.exercises).trim());
+  if (hasMode("exercises")) {
+    html += `<div class="json-section">
+      <div class="json-section-title">Bài tập</div>
+      ${hasExercises ? renderExercises(page.exercises) : '<div class="an-empty">(trang này không có bài tập)</div>'}
     </div>`;
   }
   els.jsonContent.innerHTML = html;
@@ -1945,21 +2041,28 @@ function renderJsonEditForm() {
     <div class="json-section-title">Audio (đang sửa)</div>
     <input type="text" class="edit-translation" id="editAudio" placeholder="Tên file trong audio/${escapeHtml(j.book || "")}/… (để trống nếu trang này không có audio)" value="${escapeHtml(page.audio || "")}">
   </div>`;
-  if (j.mode === "summary" || j.mode === "all") {
+  if (hasMode("summary")) {
     html += `<div class="json-section">
       <div class="json-section-title">Tóm tắt (đang sửa)</div>
       <textarea class="edit-translation" id="editSummary" rows="5" placeholder="Nội dung tổng quát, ý chính cần hiểu, phần cần tìm hiểu thêm…">${escapeHtml(page.summary || "")}</textarea>
     </div>`;
   }
-  if (j.mode === "translation" || j.mode === "all") {
+  if (hasMode("translation")) {
     html += `<div class="json-section">
       <div class="json-section-title">Bản dịch (đang sửa)</div>
       <textarea class="edit-translation" id="editTranslation" rows="6" placeholder="Nhập bản dịch…">${escapeHtml(page.translation || "")}</textarea>
     </div>`;
   }
-  if (j.mode === "analysis" || j.mode === "all") {
+  if (hasMode("analysis")) {
     html += renderEditableList(page.grammar, "grammar", "Ngữ pháp");
     html += renderEditableList(page.analysis, "analysis", "Slang / Idiom / Collocation / Cụm từ");
+  }
+  // Bài tập: ở chế độ "Bài tập" luôn cho sửa/thêm; ở "Tất cả" chỉ hiện khi trang đã có bài tập.
+  if (hasMode("exercises")) {
+    html += `<div class="json-section">
+      <div class="json-section-title">Bài tập (đang sửa)</div>
+      <textarea class="edit-translation" id="editExercises" rows="10" placeholder="Câu 1: đáp án&#10;Câu hoàn chỉnh: …&#10;Dịch: …&#10;Giải thích: …&#10;&#10;(các câu cách nhau 1 dòng trống; để trống nếu trang không có bài tập)">${escapeHtml(page.exercises || "")}</textarea>
+    </div>`;
   }
   html += `<div class="edit-actions json-edit-actions">
     <button id="btnJsonSave" class="btn-save">Cập nhật</button>
@@ -2002,17 +2105,23 @@ async function saveJsonEdits() {
   const page = j.pages[j.pageIdx];
   const audioInput = $("#editAudio");
   if (audioInput) page.audio = audioInput.value.trim();
-  if (j.mode === "summary" || j.mode === "all") {
+  if (hasMode("summary")) {
     const taSum = $("#editSummary");
     if (taSum) page.summary = taSum.value;
   }
-  if (j.mode === "translation" || j.mode === "all") {
+  if (hasMode("translation")) {
     const ta = $("#editTranslation");
     if (ta) page.translation = ta.value;
   }
-  if (j.mode === "analysis" || j.mode === "all") {
+  if (hasMode("analysis")) {
     applyEditableList(page, "grammar");
     applyEditableList(page, "analysis");
+  }
+  const taEx = $("#editExercises");
+  if (taEx) {
+    const v = taEx.value.trim();
+    if (v) page.exercises = v;
+    else delete page.exercises; // để trống -> bỏ hẳn trường, JSON trang này giống hệt kiểu cũ
   }
 
   statusEl.textContent = localMode ? "Đang lưu (chỉ trong trình duyệt)…" : "Đang cập nhật lên GitHub…";
