@@ -386,6 +386,14 @@ button { font-family: inherit; cursor: pointer; }
 .an-phrase { font-weight: 600; }
 .an-explain { margin-top: 4px; color: var(--ink-soft); line-height: 1.55; }
 .an-empty { color: var(--ink-soft); font-size: 12px; font-style: italic; }
+/* ---- Bài tập (mode "Bài tập" / "Tất cả") ---- */
+.ex-item .an-type { background: #6A4C93; }
+.ex-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.ex-answer { font-weight: 700; color: var(--ink); }
+.ex-sentence { margin-top: 6px; font-size: 14px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
+.ex-translation { margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); font-style: italic; white-space: pre-wrap; }
+.ex-item .an-explain { white-space: pre-wrap; }
+.ex-line { white-space: pre-wrap; line-height: 1.55; }
 
 /* ---- Chỉnh sửa nội dung Dịch / Phân tích (Pane B) ---- */
 .an-item.edit { display: flex; flex-direction: column; gap: 6px; }
@@ -547,3 +555,29 @@ button { font-family: inherit; cursor: pointer; }
 .sc-key.empty { color: var(--ink-soft); font-family: inherit; }
 .sc-key.editing { border-color: #d9822b; box-shadow: 0 0 0 2px rgba(217,130,43,.35); }
 .sc-status { font-size: 12px; color: var(--ink-soft); margin-top: 8px; min-height: 1em; }
+
+/* Canvas phụ pdf.js 4.x tự tạo để đo cỡ chữ cho lớp text. Canvas này đặc (không trong suốt)
+   nên mặc định màu ĐEN; pdf.js trông chờ CSS chính thức của nó ẩn đi — thiếu rule này thì
+   mỗi khi pdf.js chưa kịp gỡ nó, nó hiện ra thành 1 mảng đen to đè lên cả 2 cột. */
+.hiddenCanvasElement {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* Menu tích chọn các phần hiển thị ở cột JSON */
+.json-mode-menu {
+  position: fixed; z-index: 85; min-width: 170px;
+  background: var(--paper-raised); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28); padding: 4px 0;
+}
+.json-mode-menu.hidden { display: none; }
+.json-mode-menu .jm-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+}
+.json-mode-menu .jm-row:active { background: var(--line); }
+.json-mode-menu .jm-all { border-bottom: 1px solid var(--line); font-weight: 600; }
+.json-mode-menu input { width: 16px; height: 16px; margin: 0; }
