@@ -31,12 +31,12 @@
   },
   "gh:pdf/Shinkanzen_N2/Shinkanzen_part1.pdf": {
     "name": "Shinkanzen_part1.pdf",
-    "page": 1,
+    "page": 6,
     "numPages": 79,
     "source": {
       "type": "github",
       "path": "pdf/Shinkanzen_N2/Shinkanzen_part1.pdf"
     },
-    "updatedAt": "2026-12-15T05:42:53.398Z"
+    "updatedAt": "2026-12-15T05:43:15.939Z"
   }
 }
