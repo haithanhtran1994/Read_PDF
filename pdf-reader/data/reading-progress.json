@@ -9,74 +9,14 @@
     },
     "updatedAt": "2026-09-11T13:24:53.870Z"
   },
-  "local:Traphaco01.pdf:838112": {
-    "name": "Traphaco01.pdf",
+  "gh:pdf/SystemVerilog for Verification Chris Spear 3rd Edition.pdf": {
+    "name": "SystemVerilog for Verification Chris Spear 3rd Edition.pdf",
     "page": 1,
-    "numPages": 53,
-    "source": {
-      "type": "device",
-      "size": 838112
-    },
-    "updatedAt": "2026-10-11T11:26:38.577Z"
-  },
-  "local:Traphaco01.pdf:545955": {
-    "name": "Traphaco01.pdf",
-    "page": 15,
-    "numPages": 34,
-    "source": {
-      "type": "device",
-      "size": 545955
-    },
-    "updatedAt": "2026-10-11T11:38:10.905Z"
-  },
-  "gh:pdf/ug910-vivado-getting-started-en-us-2023.2.pdf": {
-    "name": "ug910-vivado-getting-started-en-us-2023.2.pdf",
-    "page": 21,
-    "numPages": 21,
+    "numPages": 499,
     "source": {
       "type": "github",
-      "path": "pdf/ug910-vivado-getting-started-en-us-2023.2.pdf"
+      "path": "pdf/SystemVerilog for Verification Chris Spear 3rd Edition.pdf"
     },
-    "updatedAt": "2026-10-12T01:42:18.422Z"
-  },
-  "local:ug888-vivado-design-flows-overview-tutorial-en-us-2023.2.pdf:30451049": {
-    "name": "ug888-vivado-design-flows-overview-tutorial-en-us-2023.2.pdf",
-    "page": 16,
-    "numPages": 47,
-    "source": {
-      "type": "device",
-      "size": 30451049
-    },
-    "updatedAt": "2026-10-12T01:48:54.460Z"
-  },
-  "local:INSIDE READING BOOK 1.pdf:85074065": {
-    "name": "INSIDE READING BOOK 1.pdf",
-    "page": 21,
-    "numPages": 188,
-    "source": {
-      "type": "device",
-      "size": 85074065
-    },
-    "updatedAt": "2026-10-20T01:38:22.622Z"
-  },
-  "local:INSIDE READING BOOK 2.pdf:85723215": {
-    "name": "INSIDE READING BOOK 2.pdf",
-    "page": 1,
-    "numPages": 187,
-    "source": {
-      "type": "device",
-      "size": 85723215
-    },
-    "updatedAt": "2026-10-19T03:31:28.094Z"
-  },
-  "local:01_systemverilog_for_verification.pdf:493976": {
-    "name": "01_systemverilog_for_verification.pdf",
-    "page": 1,
-    "numPages": 42,
-    "source": {
-      "type": "device",
-      "size": 493976
-    },
-    "updatedAt": "2026-10-19T03:31:36.735Z"
+    "updatedAt": "2026-12-15T05:36:42.839Z"
   }
 }
