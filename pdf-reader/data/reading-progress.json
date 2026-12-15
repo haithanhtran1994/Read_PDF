@@ -7,16 +7,36 @@
       "type": "github",
       "path": "pdf/IEEE_SV.pdf"
     },
-    "updatedAt": "2026-09-11T13:24:53.870Z"
+    "updatedAt": "2026-09-19T08:09:13.737Z"
   },
-  "gh:pdf/SystemVerilog for Verification Chris Spear 3rd Edition.pdf": {
-    "name": "SystemVerilog for Verification Chris Spear 3rd Edition.pdf",
+  "gh:pdf/Digital_Design_RISCV/01_1_from_zero_to_one.pdf": {
+    "name": "01_1_from_zero_to_one.pdf",
     "page": 1,
-    "numPages": 499,
+    "numPages": 51,
     "source": {
       "type": "github",
-      "path": "pdf/SystemVerilog for Verification Chris Spear 3rd Edition.pdf"
+      "path": "pdf/Digital_Design_RISCV/01_1_from_zero_to_one.pdf"
     },
-    "updatedAt": "2026-12-15T05:37:23.540Z"
+    "updatedAt": "2026-09-17T14:49:43.284Z"
+  },
+  "gh:pdf/Digital_Design_RISCV/02_2_combinational_logic_design.pdf": {
+    "name": "02_2_combinational_logic_design.pdf",
+    "page": 2,
+    "numPages": 53,
+    "source": {
+      "type": "github",
+      "path": "pdf/Digital_Design_RISCV/02_2_combinational_logic_design.pdf"
+    },
+    "updatedAt": "2026-09-20T15:14:44.222Z"
+  },
+  "gh:pdf/Shinkanzen_N2/Shinkanzen_part1.pdf": {
+    "name": "Shinkanzen_part1.pdf",
+    "page": 1,
+    "numPages": 79,
+    "source": {
+      "type": "github",
+      "path": "pdf/Shinkanzen_N2/Shinkanzen_part1.pdf"
+    },
+    "updatedAt": "2026-12-15T05:42:53.398Z"
   }
 }
