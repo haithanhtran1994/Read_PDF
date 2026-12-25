@@ -58,5 +58,15 @@
       "size": 613649
     },
     "updatedAt": "2026-12-25T04:32:05.035Z"
+  },
+  "local:pencil_origin.pdf:277741": {
+    "name": "pencil_origin.pdf",
+    "page": 1,
+    "numPages": 1,
+    "source": {
+      "type": "device",
+      "size": 277741
+    },
+    "updatedAt": "2026-12-25T04:33:13.336Z"
   }
 }
