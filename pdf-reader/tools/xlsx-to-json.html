@@ -23,12 +23,23 @@
   .line:last-child{border-bottom:none;}
   .ok{color:#2E7D32;} .err{color:var(--shuiro);} .warn{color:#8a6d00;}
   .dl-list a{display:block;font-size:13px;margin:4px 0;color:var(--aizome);}
+  .tabs{display:flex;gap:6px;margin:0 0 14px;}
+  .tab{background:var(--paper-raised);color:var(--ink-soft);border:1px solid var(--line);margin:0;padding:8px 16px;}
+  .tab.active{background:var(--aizome);color:#fff;border-color:var(--aizome);}
+  [hidden]{display:none !important;}
   pre{background:#fff;border:1px solid var(--line);border-radius:4px;padding:10px;font-size:11.5px;overflow:auto;}
 </style>
 </head>
 <body>
 
 <h1>Công cụ chuyển Excel → JSON cho PDF Dual Reader</h1>
+
+<div class="tabs">
+  <button class="tab active" id="tabBtnReader" type="button">📖 Reader (chương sách)</button>
+  <button class="tab" id="tabBtnFlash" type="button">🃏 Flashcard (vocab)</button>
+</div>
+
+<div id="tabReader">
 
 <div class="card">
   <h2>Định dạng file Excel cần chuẩn bị</h2>
@@ -91,6 +102,22 @@
   <button class="btn-secondary" id="btnSaveFolder" disabled>Lưu vào thư mục trên máy…</button>
   <p>Hoặc nếu trình duyệt không hỗ trợ, tải từng file JSON riêng lẻ:</p>
   <div class="dl-list" id="dlList"></div>
+</div>
+
+</div><!-- /tabReader -->
+
+<div id="tabFlash" hidden>
+  <div class="card">
+    <h2>Chuyển Excel → JSON cho Flashcard SRS</h2>
+    <ul>
+      <li>Sheet chính (ưu tiên sheet tên <code>vocab</code>, nếu không có thì sheet đầu tiên) phải có cột <code>stt</code>, không trống, không trùng.</li>
+      <li>Các sheet khác có cột <code>stt</code> (ví dụ <code>CauVi</code>, <code>relate</code>) được gom vào <code>sheets</code>; dòng trống <code>stt</code> sẽ lấy theo dòng trên.</li>
+      <li>Sheet không có cột <code>stt</code> (chương sách, README) bị bỏ qua.</li>
+    </ul>
+    <input type="file" id="flashFile" accept=".xlsx,.xls">
+    <button class="btn-primary" id="btnFlash">Chuyển sang JSON</button>
+    <div class="dl-list" id="flashDl"></div>
+  </div>
 </div>
 
 <div class="card">
@@ -204,6 +231,8 @@ $("#btnConvert").addEventListener("click", async () => {
 
     wb.SheetNames.forEach((sheetName) => {
       const chapter = sheetName.trim();
+      // Excel dùng chung: các sheet này là của flashcard/ghi chú, không phải chương sách
+      if (/^(readme|vocab|cauvi|relate)$/i.test(chapter)) { log(`Bỏ qua sheet "${sheetName}" (không phải chương).`, ""); return; }
       const chapterJson = sheetToChapterJson(wb.Sheets[sheetName], book, chapter);
       if (!chapterJson.pages.length) {
         log(`⚠ Sheet "${sheetName}": không có dòng dữ liệu hợp lệ (thiếu cột "page"?), bỏ qua.`, "warn");
@@ -247,6 +276,74 @@ $("#btnSaveFolder").addEventListener("click", async () => {
   } catch (e) {
     if (e.name !== "AbortError") log(`Lỗi lưu vào thư mục: ${e.message}`, "err");
   }
+});
+
+// ===== Tab =====
+function showTab(t){
+  $("#tabReader").hidden = t!=="reader"; $("#tabFlash").hidden = t!=="flash";
+  $("#tabBtnReader").classList.toggle("active", t==="reader");
+  $("#tabBtnFlash").classList.toggle("active", t==="flash");
+}
+$("#tabBtnReader").addEventListener("click",()=>showTab("reader"));
+$("#tabBtnFlash").addEventListener("click",()=>showTab("flash"));
+
+// ===== Flashcard: port của excel2json.py =====
+function flashCell(v){ return v==null ? "" : String(v).replace(/\r\n?/g, "\n").trim(); }
+function flashReadSheet(ws){
+  const aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:""});
+  if(!aoa.length) return {headers:[], rows:[]};
+  const headers = aoa[0].map(h => { const t = flashCell(h); return t.toLowerCase()==="stt" ? "stt" : t; });
+  const rows = [];
+  for(let i=1;i<aoa.length;i++){
+    const r = {};
+    headers.forEach((h,j)=>{ r[h] = flashCell(aoa[i][j]); });
+    if(Object.values(r).some(v=>v!=="")) rows.push(r);
+  }
+  return {headers, rows};
+}
+function flashConvert(wb){
+  const names = wb.SheetNames;
+  const mainName = names.find(n=>n.trim().toLowerCase()==="vocab") || names[0];
+  const main = flashReadSheet(wb.Sheets[mainName]);
+  if(!main.headers.includes("stt")) throw new Error(`Sheet chính "${mainName}" phải có cột 'stt'`);
+  if(main.rows.some(r=>!r.stt)) throw new Error("Có dòng chưa điền stt");
+  const seen = new Set(), dup = new Set();
+  main.rows.forEach(r=>{ if(seen.has(r.stt)) dup.add(r.stt); seen.add(r.stt); });
+  if(dup.size) throw new Error("stt bị trùng: " + [...dup].join(", "));
+  const sheets = {};
+  names.forEach(n=>{
+    if(n===mainName) return;
+    const sh = flashReadSheet(wb.Sheets[n]);
+    if(!sh.headers.includes("stt")) { log(`Bỏ qua sheet "${n}" (không có cột stt).`, ""); return; }
+    let last = "";
+    sh.rows.forEach(r=>{
+      if(r.stt) last = r.stt;
+      else {
+        if(String(r.idx||"")==="1") log(`⚠ Sheet "${n}" có dòng idx=1 nhưng trống stt: ${JSON.stringify(r)}`, "warn");
+        r.stt = last;
+      }
+    });
+    const bad = [...new Set(sh.rows.map(r=>r.stt).filter(x=>x && !seen.has(x)))];
+    if(bad.length) log(`⚠ Sheet "${n}" có stt không khớp: ${JSON.stringify(bad)}`, "warn");
+    sheets[n] = sh.rows;
+  });
+  return {mainName, out:{headers:main.headers, rows:main.rows, sheets}};
+}
+$("#btnFlash").addEventListener("click", async ()=>{
+  const file = $("#flashFile").files[0];
+  $("#log").innerHTML=""; $("#flashDl").innerHTML="";
+  if(!file){ log("Chưa chọn file Excel.","err"); return; }
+  try{
+    const wb = XLSX.read(await file.arrayBuffer(), {type:"array"});
+    const {mainName,out} = flashConvert(wb);
+    const text = JSON.stringify(out, null, 1);
+    const name = file.name.replace(/\.(xlsx|xls)$/i,"") + ".json";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text],{type:"application/json"}));
+    a.download = name; a.textContent = `Tải ${name}`;
+    $("#flashDl").appendChild(a);
+    log(`✓ Sheet chính "${mainName}": ${out.rows.length} từ; sheet phụ: ${Object.keys(out.sheets).join(", ")||"(không có)"} → ${name}`, "ok");
+  }catch(e){ log("Lỗi: "+e.message,"err"); }
 });
 </script>
 </body>

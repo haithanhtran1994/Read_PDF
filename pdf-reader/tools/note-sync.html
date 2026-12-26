@@ -1,0 +1,30 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Note Sync</title>
+<style>:root{color-scheme:light dark}body{font:14px system-ui;max-width:640px;margin:20px auto;padding:0 12px}input,select,button{font:inherit;padding:7px;margin:4px 0;box-sizing:border-box}input,select{width:100%}pre{white-space:pre-wrap}</style></head><body>
+<h3>Note Sync: B.pdf ↔ JSON trên GitHub</h3>
+<input id="owner" placeholder="owner"><input id="repo" placeholder="repo"><input id="branch" placeholder="branch (main)"><input id="token" type="password" placeholder="GitHub token">
+<button id="list">Tải danh sách JSON</button><input id="filter" placeholder="lọc theo tên"><select id="files" size="8"></select>
+<input id="path" placeholder="đường dẫn JSON (chọn ở trên hoặc gõ nếu tạo mới)">
+<button id="pick">Chọn B.pdf</button> <span id="name"></span><br>
+<label>A.pdf (bản sạch đang mở trên app)<input id="a" type="file" accept=".pdf"></label>
+<button id="toJson">B.pdf → JSON</button> <button id="toPdf">JSON → B.pdf</button><pre id="log"></pre>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="note-sync-core.js"></script>
+<script>
+const $=id=>document.getElementById(id), log=m=>$("log").textContent=m;
+["owner","repo","branch","token"].forEach(k=>{$(k).value=localStorage.getItem("ns_"+k)||"";$(k).onchange=()=>localStorage.setItem("ns_"+k,$(k).value.trim())});
+let all=[],handle,file;
+async function gh(url,opt={}){const r=await fetch(`https://api.github.com/repos/${$("owner").value.trim()}/${$("repo").value.trim()}/${url}`,{cache:"no-store",...opt,headers:{Authorization:"Bearer "+$("token").value.trim(),Accept:opt.accept||"application/vnd.github+json"}});if(!r.ok){const e=new Error("GitHub "+r.status);e.status=r.status;throw e}return r}
+const br=()=>$("branch").value.trim()||"main", enc=p=>p.split("/").map(encodeURIComponent).join("/");
+async function readJson(){try{const m=await(await gh(`contents/${enc($("path").value)}?ref=${br()}`)).json();const t=await(await gh("git/blobs/"+m.sha,{accept:"application/vnd.github.raw"})).text();return{sha:m.sha,items:JSON.parse(t)}}catch(e){if(e.status===404)return{items:[]};throw e}}
+function show(){$("files").replaceChildren(...all.filter(p=>p.toLowerCase().includes($("filter").value.toLowerCase())).map(p=>new Option(p)))}
+$("filter").oninput=show;$("files").onchange=()=>$("path").value=$("files").value;
+const run=f=>async()=>{try{await f()}catch(e){log("Lỗi: "+e.message)}};
+$("list").onclick=run(async()=>{const t=await(await gh(`git/trees/${br()}?recursive=1`)).json();all=t.tree.filter(x=>x.path.endsWith(".json")).map(x=>x.path);show();log(all.length+" file JSON")});
+$("pick").onclick=run(async()=>{[handle]=await showOpenFilePicker({types:[{accept:{"application/pdf":[".pdf"]}}]});$("name").textContent=handle.name});
+async function load(){if(!handle||!$("path").value||!$("a").files[0])throw new Error("Chọn file JSON, B.pdf và A.pdf trước");file=await(await handle.getFile()).arrayBuffer();return PDFLib.PDFDocument.load(file)}
+const loadA=async()=>PDFLib.PDFDocument.load(await $("a").files[0].arrayBuffer());
+$("toJson").onclick=run(async()=>{const b=await load(),a=await loadA(),found=remap(extract(b),b,a),j=await readJson(),m=new Map(j.items.map(r=>[r.id,r]));found.forEach(r=>m.set(r.id,{createdAt:new Date().toISOString(),...m.get(r.id),...r}));
+const bytes=new TextEncoder().encode(JSON.stringify([...m.values()]));let s="";bytes.forEach(b=>s+=String.fromCharCode(b));
+await gh("contents/"+enc($("path").value),{method:"PUT",body:JSON.stringify({message:"note-sync",content:btoa(s),sha:j.sha,branch:br()})});log(`Đã ghi ${found.length} note từ PDF (${found.filter(r=>r.mode==="ink").length} nét tay). JSON có ${m.size} note.`)});
+$("toPdf").onclick=run(async()=>{const doc=await load(),j=await readJson(),n=await apply(doc,remap(j.items,await loadA(),doc));const out=await doc.save();const w=await handle.createWritable();await w.write(out);await w.close();log(`Đã ghi ${n} note vào ${handle.name}`)});
+</script></body></html>
