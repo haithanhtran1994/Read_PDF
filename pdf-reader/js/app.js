@@ -24,6 +24,7 @@
 const state = {
   layout: "horizontal",
   splitRatio: null, // % chiều rộng/cao dành cho paneA, null = mặc định 50/50
+  viewMode: "both", // both | a (chỉ PDF) | b (chỉ JSON)
   panesSwapped: false, // đổi vị trí hiển thị 2 cột (không đổi bố cục ngang/dọc)
   readingProgress: {}, // { [pdfId]: {name, page, numPages, source, updatedAt} } — trang đang đọc dở của từng file PDF
   panes: {
@@ -176,6 +177,7 @@ async function init() {
   if (uiState && uiState.layout) setLayout(uiState.layout, false);
   if (uiState && uiState.splitRatio) applySplitRatio(uiState.splitRatio);
   if (uiState && uiState.panesSwapped) setPanesSwapped(true, false);
+  if (uiState && uiState.viewMode) setViewMode(uiState.viewMode, false);
   if (uiState && uiState.collapse) applyCollapseState(uiState.collapse);
 
   const cfg = await Store.getConfig();
@@ -226,10 +228,17 @@ async function init() {
   els.btnLayout.addEventListener("click", () => {
     setLayout(state.layout === "horizontal" ? "vertical" : "horizontal", true);
   });
+  const btnView = $("#btnView");
+  if (btnView) btnView.addEventListener("click", cycleViewMode);
+  document.addEventListener("keydown", (e) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "v" || e.key === "V")) { e.preventDefault(); cycleViewMode(); }
+  });
   els.btnSwapPanes.addEventListener("click", () => {
     setPanesSwapped(!state.panesSwapped, true);
   });
 
+  bindPageJump("A");
+  bindPageJump("B");
   bindSelectionHandlers();
   bindHlToolbar();
   bindAddPanel();
@@ -269,6 +278,7 @@ function persistJsonUiState() {
     layout: state.layout,
     splitRatio: state.splitRatio,
     panesSwapped: state.panesSwapped,
+    viewMode: state.viewMode,
     collapse: getCollapseState(),
     json: {
       book: state.json.book,
@@ -286,6 +296,66 @@ function setLayout(layout, persist) {
   els.splitContainer.classList.add(layout === "vertical" ? "layout-vertical" : "layout-horizontal");
   if (persist) persistJsonUiState();
   setTimeout(() => { if (state.panes.A.pdfDoc) fitAndRender("A", true); }, 50);
+}
+
+// Bấm vào số trang (vd 8/176) -> ô nhỏ để gõ số trang cần nhảy tới (cho cả PDF và JSON)
+function bindPageJump(slot) {
+  const ind = $(`#pageInd${slot}`);
+  if (!ind) return;
+  ind.classList.add("jumpable");
+  ind.title = "Bấm để nhập số trang cần nhảy tới";
+  ind.addEventListener("click", () => {
+    if (ind.nextSibling && ind.nextSibling.classList && ind.nextSibling.classList.contains("page-jump")) return;
+    if (slot === "B" && state.json.editing) return;
+    const total = slot === "A" ? state.panes.A.numPages : (state.json.pages ? state.json.pages.length : 0);
+    if (!total) return;
+    const cur = slot === "A" ? state.panes.A.pageNum : state.json.pageIdx + 1;
+    const inp = document.createElement("input");
+    inp.type = "number"; inp.className = "page-jump"; inp.min = 1; inp.max = total; inp.value = cur;
+    inp.setAttribute("aria-label", "Nhảy tới trang");
+    ind.style.display = "none";
+    ind.after(inp);
+    inp.focus(); inp.select();
+    let done = false;
+    const close = (go) => {
+      if (done) return; done = true;
+      const n = parseInt(inp.value, 10);
+      inp.remove(); ind.style.display = "";
+      if (!go || !Number.isFinite(n)) return;
+      const t = Math.min(total, Math.max(1, n));
+      if (slot === "A") {
+        const pane = state.panes.A;
+        if (t !== pane.pageNum) { pane.pageNum = t; fitAndRender("A", false); }
+      } else {
+        const j = state.json;
+        if (t - 1 !== j.pageIdx) { j.pageIdx = t - 1; renderJsonPage(); persistJsonUiState(); }
+      }
+    };
+    inp.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") close(true);
+      else if (e.key === "Escape") close(false);
+    });
+    inp.addEventListener("blur", () => close(false));
+  });
+}
+
+// Chế độ hiển thị: cả hai / chỉ PDF / chỉ JSON (thuần CSS, 2 cột vẫn tồn tại trong DOM)
+function setViewMode(mode, persist) {
+  if (mode !== "a" && mode !== "b") mode = "both";
+  state.viewMode = mode;
+  els.splitContainer.classList.toggle("view-a", mode === "a");
+  els.splitContainer.classList.toggle("view-b", mode === "b");
+  const b = $("#btnView");
+  if (b) {
+    b.dataset.mode = mode;
+    b.title = "Đang hiển thị: " + (mode === "a" ? "chỉ PDF" : mode === "b" ? "chỉ JSON" : "cả hai") + " — bấm để đổi (Alt+V)";
+  }
+  if (persist) persistJsonUiState();
+  setTimeout(() => { if (state.panes.A.pdfDoc) fitAndRender("A", true); }, 50);
+}
+function cycleViewMode() {
+  setViewMode(state.viewMode === "both" ? "a" : state.viewMode === "a" ? "b" : "both", true);
 }
 
 // Đổi VỊ TRÍ hiển thị 2 cột cho nhau (cột PDF <-> cột JSON), khác với "Đổi bố cục"
@@ -2452,35 +2522,252 @@ function highlightsRelPath(cfg, pane) {
 async function persistHighlights(pane) {
   const items = flattenHighlights(pane);
   await Store.saveHighlights(pane.pdfId, items);
-  const cfg = await Store.getConfig();
-  if (cfg && cfg.owner && cfg.repo && cfg.token) {
-    await GH.putJSONArray(cfg, highlightsRelPath(cfg, pane), items, `Cập nhật highlight ${pane.name || ""}`);
-  }
+  // Không tự đẩy GitHub nữa: đánh dấu "chưa đồng bộ", người dùng xác nhận đường dẫn rồi mới đẩy.
+  hlSetDirty(pane, true);
 }
 
-// Tải lại highlight đã lưu cho pane (ưu tiên bản trên GitHub nếu có cấu hình,
-// vì đó là nguồn lưu trữ "thật", đọc được từ bất kỳ thiết bị/trình duyệt nào).
+// ---- File highlight/ghi chú trên GitHub: người dùng tự CHỌN file đang dùng, tự quyết định lưu đè / lưu file mới ----
+const hlDirtyKey = (pane) => "hl_dirty_" + pane.pdfId;
+const hlPathKey = (pane) => "hl_path_" + pane.pdfId;
+function hlIsDirty(pane) {
+  try { return !!pane.pdfId && localStorage.getItem(hlDirtyKey(pane)) === "1"; } catch (e) { return !!pane.hlDirty; }
+}
+function hlSetDirty(pane, on) {
+  pane.hlDirty = on;
+  try {
+    if (on) localStorage.setItem(hlDirtyKey(pane), "1"); else localStorage.removeItem(hlDirtyKey(pane));
+  } catch (e) { /* bỏ qua */ }
+  hlUpdateSyncBar();
+}
+function hlPathFor(cfg, pane) {
+  let o = null;
+  try { o = localStorage.getItem(hlPathKey(pane)); } catch (e) { /* bỏ qua */ }
+  return o || highlightsRelPath(cfg, pane);
+}
+function hlRememberPath(pane, path) {
+  pane.hlActive = path;
+  try { localStorage.setItem(hlPathKey(pane), path); } catch (e) { /* bỏ qua */ }
+}
+const hlHasCfg = (cfg) => !!(cfg && cfg.owner && cfg.repo && cfg.token);
+function hlAnyDirty() {
+  return Object.keys(state.panes).some((k) => state.panes[k].pdfId && hlIsDirty(state.panes[k]));
+}
+function hlPaneSlot() {
+  return Object.keys(state.panes).find((k) => state.panes[k].pdfId) || null;
+}
+// Gộp theo id: mục có ở cả hai thì lấy bản của "primary"; mục chỉ có ở "other" được giữ lại.
+function hlMergeById(primary, other) {
+  const ids = new Set(primary.map((r) => r && r.id));
+  return primary.concat(other.filter((r) => r && !ids.has(r.id)));
+}
+function hlSetPaneItems(slot, items) {
+  const pane = state.panes[slot];
+  const byPage = {};
+  items.forEach((r) => { (byPage[r.page] = byPage[r.page] || []).push(r); });
+  pane.highlightsByPage = byPage;
+  renderHighlightOverlay(slot);
+}
+async function hlUpdateSyncBar() {
+  let bar = document.getElementById("hlSyncBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "hlSyncBar";
+    bar.className = "hl-sync-bar hidden";
+    document.body.appendChild(bar);
+  }
+  const slot = hlPaneSlot();
+  if (!slot) { bar.classList.add("hidden"); return; }
+  const pane = state.panes[slot];
+  const cfg = await Store.getConfig().catch(() => null);
+  const dirty = hlIsDirty(pane);
+  if (!hlHasCfg(cfg) && !dirty) { bar.classList.add("hidden"); return; }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const file = pane.hlActive ? esc(pane.hlActive) : "<i>chưa có file trên GitHub</i>";
+  bar.classList.toggle("dirty", dirty);
+  bar.innerHTML = `<span class="hl-sync-file" title="File highlight/ghi chú đang dùng">📄 ${file}</span>` +
+    (dirty ? '<span class="hl-sync-warn">⚠ chưa lưu lên GitHub</span>' : "") +
+    '<button type="button" id="hlPickBtn">Đổi file…</button>' +
+    `<button type="button" id="hlSaveBtn" class="${dirty ? "primary" : ""}">Lưu lên GitHub…</button>`;
+  bar.classList.remove("hidden");
+  bar.querySelector("#hlPickBtn").addEventListener("click", hlPickDialog);
+  bar.querySelector("#hlSaveBtn").addEventListener("click", hlSaveDialog);
+}
+
+function hlOverlay(html) {
+  const ov = document.createElement("div");
+  ov.className = "hl-sync-overlay";
+  ov.innerHTML = `<div class="hl-sync-dlg">${html}</div>`;
+  document.body.appendChild(ov);
+  return ov;
+}
+const hlRel = (cfg, fullp) => {
+  const dp = GH.joinPath(cfg.dataPrefix);
+  return dp && fullp.startsWith(dp + "/") ? fullp.slice(dp.length + 1) : fullp;
+};
+// Liệt kê đệ quy các file .json trong thư mục highlights/ của repo (tối đa vài tầng).
+async function hlListFiles(cfg) {
+  const root = GH.joinPath(cfg.dataPrefix, cfg.highlightsPrefix || "highlights");
+  const out = [];
+  async function walk(dir, depth) {
+    if (depth > 5 || out.length > 300) return;
+    const entries = await GH.listDir(cfg, dir);
+    for (const e of entries) {
+      if (e.type === "dir") await walk(e.path, depth + 1);
+      else if (/\.json$/i.test(e.name)) out.push(hlRel(cfg, e.path));
+    }
+  }
+  await walk(root, 0);
+  return out.sort();
+}
+
+async function hlLoadFile(slot, cfg, path) {
+  const pane = state.panes[slot];
+  const remote = await GH.getJSONArray(cfg, path);
+  if (!remote.sha) throw new Error("File không tồn tại trên GitHub: " + path);
+  pane.hlSha = remote.sha;
+  hlRememberPath(pane, path);
+  await Store.saveHighlights(pane.pdfId, remote.items).catch(() => {});
+  hlSetDirty(pane, false);
+  hlSetPaneItems(slot, remote.items);
+}
+
+async function hlPickDialog() {
+  const slot = hlPaneSlot();
+  if (!slot) return;
+  const pane = state.panes[slot];
+  const cfg = await Store.getConfig();
+  if (!hlHasCfg(cfg)) { alert("Chưa cấu hình GitHub — bấm ☁ ở góc trên trước."); return; }
+  const ov = hlOverlay('<b>Chọn file highlight / ghi chú để hiển thị</b>' +
+    '<p>Các file có trong thư mục highlights/ của repo:</p>' +
+    '<select id="hlPickList" size="8" style="width:100%"></select>' +
+    '<p>Hoặc nhập đường dẫn khác:</p><input type="text" id="hlPickPath">' +
+    '<div class="hl-sync-st" id="hlPickSt">Đang tải danh sách…</div>' +
+    '<div class="hl-sync-act"><button type="button" id="hlPickOk" class="btn-save">Mở file này</button>' +
+    '<button type="button" id="hlPickNo" class="btn-cancel">Hủy</button></div>');
+  const list = ov.querySelector("#hlPickList"), inp = ov.querySelector("#hlPickPath"), st = ov.querySelector("#hlPickSt");
+  const close = () => ov.remove();
+  ov.querySelector("#hlPickNo").addEventListener("click", close);
+  list.addEventListener("change", () => { inp.value = list.value; });
+  inp.value = pane.hlActive || "";
+  hlListFiles(cfg).then((files) => {
+    files.forEach((f) => {
+      const o = document.createElement("option");
+      o.value = f; o.textContent = f + (f === pane.hlActive ? "   ← đang dùng" : "");
+      if (f === pane.hlActive) o.selected = true;
+      list.appendChild(o);
+    });
+    st.textContent = files.length ? "" : "Chưa có file nào trong highlights/. Bạn có thể nhập đường dẫn thủ công.";
+  }).catch((e) => { st.textContent = "Không liệt kê được: " + e.message; });
+  ov.querySelector("#hlPickOk").addEventListener("click", async () => {
+    const path = inp.value.trim().replace(/^\/+/, "");
+    if (!path) { st.textContent = "Hãy chọn hoặc nhập một đường dẫn."; return; }
+    if (hlIsDirty(pane) && !confirm("Bạn có thay đổi CHƯA LƯU lên GitHub. Mở file khác sẽ bỏ các thay đổi đó.\nOK = bỏ và mở file đã chọn, Cancel = quay lại (hãy bấm 'Lưu lên GitHub…' trước).")) return;
+    st.textContent = "Đang tải file…";
+    ov.querySelector("#hlPickOk").disabled = true;
+    try { await hlLoadFile(slot, cfg, path); close(); }
+    catch (e) { st.textContent = "Lỗi: " + e.message; ov.querySelector("#hlPickOk").disabled = false; }
+  });
+}
+
+async function hlSaveDialog() {
+  const slot = hlPaneSlot();
+  if (!slot) return;
+  const pane = state.panes[slot];
+  const cfg = await Store.getConfig();
+  if (!hlHasCfg(cfg)) {
+    alert("Chưa cấu hình GitHub — bấm ☁ ở góc trên để nhập username, repo và token trước.");
+    return;
+  }
+  const active = pane.hlActive || "";
+  const ov = hlOverlay('<b>Lưu highlight / ghi chú lên GitHub</b>' +
+    `<p>File đang dùng: <code>${active ? active.replace(/</g, "&lt;") : "(chưa có)"}</code></p>` +
+    '<p>Lưu vào file (giữ nguyên đường dẫn = ghi đè file đang dùng; đổi đường dẫn = lưu thành file khác/mới):</p>' +
+    '<input type="text" id="hlSyncPath"><div class="hl-sync-hint" id="hlSyncHint"></div><div class="hl-sync-st" id="hlSyncSt"></div>' +
+    '<div class="hl-sync-act"><button type="button" id="hlSyncOk" class="btn-save">Lưu</button>' +
+    '<button type="button" id="hlSyncNo" class="btn-cancel">Hủy</button></div>');
+  const inp = ov.querySelector("#hlSyncPath"), st = ov.querySelector("#hlSyncSt"), hint = ov.querySelector("#hlSyncHint");
+  inp.value = active || hlPathFor(cfg, pane);
+  const close = () => ov.remove();
+  const norm = () => inp.value.trim().replace(/^\/+/, "");
+  const refreshHint = () => {
+    const p = norm();
+    hint.textContent = !p ? "" : p === active
+      ? "→ Ghi đè file đang dùng (đã gồm nội dung cũ + nội dung mới của bạn)."
+      : "→ Lưu sang file khác. Nếu file này đã tồn tại, nội dung của nó sẽ bị thay bằng danh sách hiện tại (sẽ hỏi lại).";
+  };
+  inp.addEventListener("input", refreshHint); refreshHint();
+  ov.querySelector("#hlSyncNo").addEventListener("click", close);
+  ov.querySelector("#hlSyncOk").addEventListener("click", async () => {
+    const path = norm();
+    if (!path) { st.textContent = "Đường dẫn không được để trống."; return; }
+    const okBtn = ov.querySelector("#hlSyncOk");
+    okBtn.disabled = true; st.textContent = "Đang kiểm tra GitHub…";
+    try {
+      let items = flattenHighlights(pane);
+      const cur = await GH.getJSONArray(cfg, path);
+      if (path === active) {
+        // Ghi đè file đang dùng: nếu file đã bị sửa từ nơi khác sau lúc mở thì hỏi gộp
+        if (cur.sha && pane.hlSha !== cur.sha) {
+          if (!confirm("File trên GitHub đã thay đổi từ lúc bạn mở (có thể do máy khác).\nOK = GỘP (giữ cả mục mới trên GitHub và mục của bạn)\nCancel = dừng lại, không lưu.")) {
+            st.textContent = "Đã dừng, chưa lưu."; okBtn.disabled = false; return;
+          }
+          items = hlMergeById(items, cur.items);
+        }
+      } else if (cur.sha) {
+        if (!confirm(`File "${path}" đã tồn tại trên GitHub và sẽ bị GHI ĐÈ hoàn toàn bằng danh sách hiện tại.\nOK = ghi đè, Cancel = quay lại.`)) {
+          st.textContent = "Đã dừng, chưa lưu."; okBtn.disabled = false; return;
+        }
+      }
+      st.textContent = "Đang đẩy lên GitHub…";
+      await GH.putJSONArray(cfg, path, items, `Cập nhật highlight ${pane.name || ""}`);
+      const after = await GH.getJSONArray(cfg, path).catch(() => ({ sha: null }));
+      pane.hlSha = after.sha || null;
+      hlRememberPath(pane, path);
+      await Store.saveHighlights(pane.pdfId, items).catch(() => {});
+      hlSetPaneItems(slot, items);
+      hlSetDirty(pane, false);
+      close();
+    } catch (e) {
+      st.textContent = "Lỗi: " + e.message + ". Bấm Lưu để thử lại.";
+      okBtn.disabled = false;
+    }
+  });
+  inp.focus();
+}
+window.addEventListener("beforeunload", (e) => {
+  if (hlAnyDirty()) { e.preventDefault(); e.returnValue = ""; }
+});
+
+// Tải highlight cho pane: dùng file GitHub người dùng đã chọn cho PDF này (hoặc đường dẫn mặc định
+// nếu chưa chọn). Nếu còn thay đổi chưa lưu thì giữ bản trên máy, không kéo bản GitHub về đè.
 async function loadHighlightsForPane(slot) {
   const pane = state.panes[slot];
   if (!pane.pdfId) return;
   let items = (await Store.getHighlights(pane.pdfId).catch(() => null)) || [];
   const cfg = await Store.getConfig();
-  if (cfg && cfg.owner && cfg.repo && cfg.token) {
-    try {
-      const remote = await GH.getJSONArray(cfg, highlightsRelPath(cfg, pane));
-      if (remote && remote.sha) {
-        items = remote.items;
-        Store.saveHighlights(pane.pdfId, items).catch(() => {});
-      }
-    } catch (e) { /* offline hoặc chưa có file — dùng bản local đã có */ }
+  const hasCfg = hlHasCfg(cfg);
+  let remoteFound = false;
+  pane.hlSha = null;
+  if (hasCfg) {
+    const path = hlPathFor(cfg, pane);
+    pane.hlActive = null;
+    if (!hlIsDirty(pane)) {
+      try {
+        const remote = await GH.getJSONArray(cfg, path);
+        if (remote && remote.sha) {
+          items = remote.items; remoteFound = true; pane.hlSha = remote.sha; pane.hlActive = path;
+          Store.saveHighlights(pane.pdfId, items).catch(() => {});
+        }
+      } catch (e) { /* offline hoặc chưa có file — dùng bản local đã có */ }
+    } else {
+      pane.hlActive = path;
+      try { const r = await GH.getJSONArray(cfg, path); pane.hlSha = r.sha; } catch (e) { /* bỏ qua */ }
+    }
   }
-  const byPage = {};
-  items.forEach((r) => {
-    if (!byPage[r.page]) byPage[r.page] = [];
-    byPage[r.page].push(r);
-  });
-  pane.highlightsByPage = byPage;
-  renderHighlightOverlay(slot);
+  // Có dữ liệu trên máy nhưng chưa có bản trên GitHub (tạo trước khi cấu hình) -> báo chưa đồng bộ
+  if (hasCfg && !hlIsDirty(pane) && items.length && !remoteFound) hlSetDirty(pane, true);
+  hlSetPaneItems(slot, items);
+  hlUpdateSyncBar();
 }
 
 // Vẽ lại các highlight/gạch chân đã lưu của TRANG ĐANG MỞ, đổi từ tọa độ PDF
@@ -2494,6 +2781,7 @@ function renderHighlightOverlay(slot) {
   const records = (pane.highlightsByPage && pane.highlightsByPage[pane.pageNum]) || [];
   records.forEach((record) => {
     if (record.mode === "text") { renderTextBox(slot, pane, pe, record); return; }
+    if (record.mode === "ink") { renderInk(pane, pe, record); return; }
     (record.quads || []).forEach((q) => {
       const p1 = pane.viewport.convertToViewportPoint(q[0], q[1]);
       const p2 = pane.viewport.convertToViewportPoint(q[2], q[3]);
@@ -2524,6 +2812,28 @@ function renderHighlightOverlay(slot) {
       pe.highlightLayer.appendChild(el);
     });
   });
+}
+
+// Nét viết tay (chỉ hiển thị): record.paths là path SVG theo tọa độ PDF.
+function renderInk(pane, pe, record) {
+  const NS = "http://www.w3.org/2000/svg", vp = pane.viewport;
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", vp.width);
+  svg.setAttribute("height", vp.height);
+  svg.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+  (record.paths || []).forEach((d) => {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("transform", `matrix(${vp.transform.join(" ")})`);
+    p.setAttribute("fill", record.width ? "none" : record.color);
+    if (record.width) {
+      p.setAttribute("stroke", record.color);
+      p.setAttribute("stroke-width", record.width);
+      p.setAttribute("stroke-linecap", "round");
+    }
+    svg.appendChild(p);
+  });
+  pe.highlightLayer.appendChild(svg);
 }
 
 function deleteHighlight(slot, id) {
@@ -2741,7 +3051,7 @@ async function submitTextAdd() {
   $("#btnTextAddCancel").disabled = true;
   try {
     await persistHighlights(pane);
-    els.textAddStatus.textContent = "Đã lưu ✓";
+    els.textAddStatus.textContent = "Đã lưu trên máy ✓ (chưa đồng bộ GitHub)";
     setTimeout(closeTextAddPanel, 500);
   } catch (e) {
     els.textAddStatus.textContent = `Lỗi khi lưu: ${e.message}. Bấm "Lưu" để thử lại (đã lưu tạm trên máy, chưa chắc đã đẩy lên GitHub).`;
