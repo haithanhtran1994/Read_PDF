@@ -7,66 +7,46 @@
       "type": "github",
       "path": "pdf/IEEE_SV.pdf"
     },
-    "updatedAt": "2026-09-19T08:09:13.737Z"
+    "updatedAt": "2026-09-11T13:24:53.870Z"
   },
-  "gh:pdf/Digital_Design_RISCV/01_1_from_zero_to_one.pdf": {
-    "name": "01_1_from_zero_to_one.pdf",
+  "local:Traphaco01.pdf:838112": {
+    "name": "Traphaco01.pdf",
     "page": 1,
-    "numPages": 51,
-    "source": {
-      "type": "github",
-      "path": "pdf/Digital_Design_RISCV/01_1_from_zero_to_one.pdf"
-    },
-    "updatedAt": "2026-09-17T14:49:43.284Z"
-  },
-  "gh:pdf/Digital_Design_RISCV/02_2_combinational_logic_design.pdf": {
-    "name": "02_2_combinational_logic_design.pdf",
-    "page": 2,
     "numPages": 53,
     "source": {
+      "type": "device",
+      "size": 838112
+    },
+    "updatedAt": "2026-10-11T11:26:38.577Z"
+  },
+  "local:Traphaco01.pdf:545955": {
+    "name": "Traphaco01.pdf",
+    "page": 15,
+    "numPages": 34,
+    "source": {
+      "type": "device",
+      "size": 545955
+    },
+    "updatedAt": "2026-10-11T11:38:10.905Z"
+  },
+  "gh:pdf/ug910-vivado-getting-started-en-us-2023.2.pdf": {
+    "name": "ug910-vivado-getting-started-en-us-2023.2.pdf",
+    "page": 21,
+    "numPages": 21,
+    "source": {
       "type": "github",
-      "path": "pdf/Digital_Design_RISCV/02_2_combinational_logic_design.pdf"
+      "path": "pdf/ug910-vivado-getting-started-en-us-2023.2.pdf"
     },
-    "updatedAt": "2026-09-20T15:14:44.222Z"
+    "updatedAt": "2026-10-12T01:42:18.422Z"
   },
-  "gh:pdf/Shinkanzen_N2/Shinkanzen_part1.pdf": {
-    "name": "Shinkanzen_part1.pdf",
-    "page": 6,
-    "numPages": 79,
-    "source": {
-      "type": "github",
-      "path": "pdf/Shinkanzen_N2/Shinkanzen_part1.pdf"
-    },
-    "updatedAt": "2026-12-15T05:43:15.939Z"
-  },
-  "local:A.pdf:78606": {
-    "name": "A.pdf",
-    "page": 1,
-    "numPages": 1,
+  "local:ug888-vivado-design-flows-overview-tutorial-en-us-2023.2.pdf:30451049": {
+    "name": "ug888-vivado-design-flows-overview-tutorial-en-us-2023.2.pdf",
+    "page": 16,
+    "numPages": 47,
     "source": {
       "type": "device",
-      "size": 78606
+      "size": 30451049
     },
-    "updatedAt": "2026-12-25T04:30:54.710Z"
-  },
-  "local:pencil.pdf:613649": {
-    "name": "pencil.pdf",
-    "page": 1,
-    "numPages": 1,
-    "source": {
-      "type": "device",
-      "size": 613649
-    },
-    "updatedAt": "2026-12-25T04:32:05.035Z"
-  },
-  "local:pencil_origin.pdf:277741": {
-    "name": "pencil_origin.pdf",
-    "page": 1,
-    "numPages": 1,
-    "source": {
-      "type": "device",
-      "size": 277741
-    },
-    "updatedAt": "2026-12-25T04:59:44.948Z"
+    "updatedAt": "2026-12-28T01:58:59.204Z"
   }
 }
