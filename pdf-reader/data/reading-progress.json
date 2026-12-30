@@ -41,22 +41,12 @@
   },
   "local:ug888-vivado-design-flows-overview-tutorial-en-us-2023.2.pdf:30451049": {
     "name": "ug888-vivado-design-flows-overview-tutorial-en-us-2023.2.pdf",
-    "page": 23,
+    "page": 15,
     "numPages": 47,
     "source": {
       "type": "device",
       "size": 30451049
     },
-    "updatedAt": "2026-12-30T01:08:39.554Z"
-  },
-  "local:chp1.pdf:931192": {
-    "name": "chp1.pdf",
-    "page": 2,
-    "numPages": 23,
-    "source": {
-      "type": "device",
-      "size": 931192
-    },
-    "updatedAt": "2026-12-30T01:09:08.077Z"
+    "updatedAt": "2026-12-30T01:13:09.720Z"
   }
 }
