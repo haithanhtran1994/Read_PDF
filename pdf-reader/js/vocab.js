@@ -383,13 +383,14 @@
     return [...map.values()];
   }
 
-  async function importXlsx(file) {
+  async function importXlsx(file, handle) {
     if (!(await loadXlsx())) return;
     let list;
     try { list = parseXlsx(XLSX.read(await file.arrayBuffer())); }
     catch (e) { return toast("Không đọc được file Excel"); }
     if (!list.length) return toast("File không có sheet vocab với cột STT, Kanji");
     if (!confirm(`Nhập ${list.length} thẻ từ "${file.name}"? Thẻ trùng STT và từ sẽ lấy theo file.`)) return;
+    rememberXlsx(file.name, handle);
     const base = (c) => String(parseInt(c.stt, 10));
     const fromFile = new Set();
     list.forEach((n) => {
@@ -415,8 +416,31 @@
     toast(`Đã nhập ${list.length} thẻ`);
   }
 
+  // Nhớ file Excel đã nhập để lúc xuất mặc định đúng tên và thư mục đó
+  let xlsxSrc = null; // { name, handle }
+  idb((st) => st.get("xlsx")).then((v) => { xlsxSrc = xlsxSrc || v || null; }).catch(() => {});
+  function rememberXlsx(name, handle) {
+    xlsxSrc = { name, handle: handle || null };
+    idb((st) => st.put(xlsxSrc, "xlsx")).catch(() => {});
+  }
+  async function pickImport() {
+    if (!HAS_FS) return fileIn.click();
+    let hd;
+    try { [hd] = await showOpenFilePicker({ types: [{ description: "Excel", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] }); } catch (e) { return; }
+    importXlsx(await hd.getFile(), hd);
+  }
+
   async function exportXlsx() {
     if (!db.cards.length) return toast("Chưa có thẻ nào");
+    const name = (xlsxSrc && xlsxSrc.name) || "vocab-en.xlsx";
+    let out = null;
+    if (HAS_FS) { // mở hộp thoại ngay khi vừa bấm, trước mọi việc chờ khác
+      const opt = { suggestedName: name, types: [{ description: "Excel", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] };
+      try {
+        try { out = await showSaveFilePicker(xlsxSrc && xlsxSrc.handle ? { ...opt, startIn: xlsxSrc.handle } : opt); }
+        catch (e) { if (e.name === "AbortError") return; out = await showSaveFilePicker(opt); }
+      } catch (e) { if (e.name !== "AbortError") toast("Không mở được hộp thoại lưu: " + e.message); return; }
+    }
     if (!(await loadXlsx())) return;
     const cards = db.cards.slice().sort((a, b) => String(a.stt).localeCompare(String(b.stt), undefined, { numeric: true }));
     const vocab = [["STT", "Kanji", "Hiragana", "Nghia", "Hán Tự", "Ghi chú", "audio", "chapter", "page"]];
@@ -434,7 +458,14 @@
         ws["!cols"] = w.map((wch) => ({ wch }));
         XLSX.utils.book_append_sheet(wb, ws, name);
       });
-    XLSX.writeFile(wb, "vocab-en.xlsx");
+    if (!out) return XLSX.writeFile(wb, name);
+    try {
+      const w = await out.createWritable();
+      await w.write(XLSX.write(wb, { bookType: "xlsx", type: "array" }));
+      await w.close();
+      rememberXlsx(out.name, out);
+      toast(`Đã lưu ${out.name}`);
+    } catch (e) { toast("Lỗi lưu Excel: " + e.message); }
   }
 
   // ---------- Đồng bộ GitHub (gộp theo id, bản sửa mới hơn thắng) ----------
@@ -726,7 +757,7 @@
   panel.addEventListener("pointerup", saveRect);
   window.addEventListener("resize", () => { if (panel.style.left && !pip) applyRect(panel.getBoundingClientRect()); });
   const fileIn = panel.querySelector("#vbFile");
-  panel.querySelector("#vbImport").addEventListener("click", () => fileIn.click());
+  panel.querySelector("#vbImport").addEventListener("click", pickImport);
   fileIn.addEventListener("change", () => { if (fileIn.files[0]) importXlsx(fileIn.files[0]); fileIn.value = ""; });
   panel.querySelector("#vbExport").addEventListener("click", exportXlsx);
   panel.querySelector("#vbSync").addEventListener("click", sync);
