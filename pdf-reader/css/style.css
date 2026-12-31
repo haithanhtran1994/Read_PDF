@@ -609,6 +609,7 @@ button { font-family: inherit; cursor: pointer; }
 .vb-title { margin: 12px 0 4px; font-weight: 600; }
 .vb-item { border: 1px solid var(--line); border-radius: 4px; padding: 4px; margin-bottom: 6px; }
 .vb-item textarea { margin-top: 4px; resize: vertical; }
+.vb-body textarea[data-f="note"] { resize: vertical; }
 .vb-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .vb-actions { display: flex; justify-content: space-between; margin-top: 12px; }
 .vb-toast { z-index: 1100; left: 50%; transform: translateX(-50%); bottom: 64px; padding: 8px 14px; font-size: 13px; pointer-events: none; }

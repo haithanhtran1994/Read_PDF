@@ -163,8 +163,10 @@
     if (!c || !selText) return;
     const v = clean(selText);
     const join = (old) => (old ? old + "; " + v : v);
+    // Ghi chú giữ nguyên ngắt dòng; mỗi lần thêm nằm trên dòng mới
+    const lines = selText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
     if (target === "meaning") c.meaning = join(c.meaning);
-    else if (target === "note") c.note = join(c.note);
+    else if (target === "note") c.note = c.note ? c.note + "\n" + lines : lines;
     else c[target][idx].vi = v;
     changed(c);
     render();
@@ -226,7 +228,7 @@
       const inp = (f, label, val, ph) => `<label>${label}<input data-f="${f}" value="${h(val)}" placeholder="${ph || ""}"></label>`;
       body += `<div class="vb-grid">${inp("stt", "STT", c.stt)}${inp("word", "Từ", c.word)}${inp("ipa", "Cách đọc (IPA)", c.ipa)}${inp("hanviet", "Hán Tự", c.hanviet, "để trống")}</div>
         <div class="vb-grid">${inp("chapter", "Chương", c.chapter)}${inp("page", "Trang", c.page)}</div>
-        ${inp("meaning", "Nghĩa", c.meaning)}${inp("note", "Ghi chú", c.note)}`;
+        ${inp("meaning", "Nghĩa", c.meaning)}<label>Ghi chú<textarea data-f="note" rows="3">${h(c.note)}</textarea></label>`;
       const list = (kind, title) => {
         body += `<div class="vb-title">${title} <button data-add="${kind}">＋</button></div>`;
         c[kind].forEach((x, i) => {
