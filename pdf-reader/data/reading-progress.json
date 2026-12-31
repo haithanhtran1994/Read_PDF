@@ -78,5 +78,15 @@
       "size": 6147712
     },
     "updatedAt": "2026-12-31T06:24:08.101Z"
+  },
+  "local:chp2.pdf:1469998": {
+    "name": "chp2.pdf",
+    "page": 1,
+    "numPages": 43,
+    "source": {
+      "type": "device",
+      "size": 1469998
+    },
+    "updatedAt": "2026-12-31T06:24:51.219Z"
   }
 }
