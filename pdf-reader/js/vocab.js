@@ -12,6 +12,7 @@
 
   let migrated = false;
   let db = load();
+  let selRich = "";
   let lastRect = null, selText = "", unsaved = migrated, saveTimer = null, saving = false, syncing = false;
   let fileHandle = null, pendingHandle = null, pip = null;
 
@@ -157,14 +158,110 @@
     toast(`Đã chốt ${c.stt} "${c.word}"`);
   }
 
+  // Giữ đậm/nghiêng/highlight/gạch chân của đoạn bôi đen dưới dạng ký hiệu
+  function richText(range, text) {
+    const root = range.commonAncestorContainer, doc = root.ownerDocument || document;
+    const nodes = [], w = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    if (root.nodeType === 3) nodes.push(root);
+    else while (w.nextNode()) if (range.intersectsNode(w.currentNode)) nodes.push(w.currentNode);
+    const runs = [];
+    nodes.forEach((n) => {
+      const s = n.data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length);
+      if (!s.trim()) return;
+      let marks = "";
+      for (let e = n.parentElement; e && e.id !== "jsonContent"; e = e.parentElement) {
+        const t = e.tagName, st = e.getAttribute("style") || "", cls = String(e.className);
+        const add = (m) => { if (!marks.includes(m)) marks += m; };
+        if (t === "STRONG" || t === "B" || t === "TH") add("**");
+        if (t === "EM" || t === "I") add("*");
+        if (/underline/i.test(cls + st)) add("++");
+        else if (t === "MARK" || /highlight|hl-mark/i.test(cls)) add("==");
+      }
+      const last = runs[runs.length - 1];
+      if (last && last.marks === marks) last.s += s; else runs.push({ s, marks });
+    });
+    let out = "", pos = 0;
+    runs.forEach(({ s, marks }) => {
+      const k = s.trim(), i = text.indexOf(k, pos);
+      if (!marks || i < 0) return;
+      out += text.slice(pos, i) + marks + k + [...marks.match(/\*\*|\*|==|\+\+/g)].reverse().join("");
+      pos = i + k.length;
+    });
+    return out + text.slice(pos);
+  }
+
+  // Thanh định dạng của cửa sổ thẻ: bọc/bỏ ký hiệu quanh chữ đang chọn trong ô
+  const HL = { "": "#F7E27A", g: "#A8D5BA", b: "#AED0F0", p: "#F4B6C2" };
+  const FMT = 'textarea, input[data-f="meaning"]';
+  let lastField = null, fmtBar = null;
+  function wrapSel(open, close) {
+    const el = lastField;
+    if (!el || !el.isConnected) return toast("Bôi đen chữ trong ô trước đã");
+    const a = el.selectionStart, b = el.selectionEnd, v = el.value;
+    if (a === b) return toast("Bôi đen chữ trong ô trước đã");
+    if (v.slice(a - open.length, a) === open && v.slice(b, b + close.length) === close) {
+      el.setRangeText(v.slice(a, b), a - open.length, b + close.length, "select"); // bấm lần nữa để bỏ
+    } else {
+      el.setRangeText(open + v.slice(a, b) + close, a, b);
+      el.setSelectionRange(a + open.length, b + open.length);
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function ensureBar() {
+    const body = panel.querySelector(".vb-body");
+    if (!body || (fmtBar && fmtBar.parentNode === body)) return;
+    if (!fmtBar) {
+      fmtBar = body.ownerDocument.createElement("div");
+      fmtBar.style.cssText = "position:sticky;top:0;z-index:2;display:flex;gap:4px;padding:3px 0;background:#fff";
+      const add = (label, style, open, close) => {
+        const x = fmtBar.ownerDocument.createElement("button");
+        x.type = "button";
+        x.textContent = label;
+        x.style.cssText = "min-width:28px;color:#000;border:1px solid #bbb;border-radius:4px;background:#fff;" + style;
+        x.addEventListener("pointerdown", (e) => e.preventDefault()); // giữ nguyên vùng đang chọn
+        x.addEventListener("mousedown", (e) => e.preventDefault());
+        x.addEventListener("click", (e) => { e.stopPropagation(); wrapSel(open, close); });
+        fmtBar.appendChild(x);
+      };
+      add("B", "font-weight:700", "**", "**");
+      add("I", "font-style:italic", "*", "*");
+      add("U", "text-decoration:underline", "++", "++");
+      Object.entries(HL).forEach(([k, c]) => add("H", "background:" + c, k ? "==" + k + ":" : "==", "=="));
+    }
+    body.prepend(fmtBar);
+  }
+
+  // Dòng xem trước (đậm, highlight thật) dưới mỗi ô có ký hiệu
+  function paintPreview() {
+    ensureBar();
+    panel.querySelectorAll('[data-f="meaning"], [data-f="note"], [data-l]').forEach((el) => {
+      let p = el.nextElementSibling;
+      if (!p || !p.classList.contains("vb-prev")) p = null;
+      if (!/\*[^*\n]+\*|==[^\n]+?==|\+\+[^\n]+?\+\+/.test(el.value)) { if (p) p.remove(); return; }
+      if (!p) {
+        p = el.ownerDocument.createElement("div");
+        p.className = "vb-prev";
+        p.style.cssText = "white-space:pre-wrap;padding:2px 5px;border-left:3px solid #ccc;margin:2px 0";
+        el.after(p);
+      }
+      if (p.dataset.src === el.value) return;
+      p.dataset.src = el.value;
+      p.innerHTML = h(el.value)
+        .replace(/\*\*([^\n]+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*\n]+?)\*/g, "<em>$1</em>")
+        .replace(/==(?:([gbp]):)?([^\n]+?)==/g, (_, k, s) => `<mark style="background:${HL[k || ""]};color:#000">${s}</mark>`)
+        .replace(/\+\+([^\n]+?)\+\+/g, "<u>$1</u>");
+    });
+  }
+
   // ---------- Điền tiếng Việt từ bên JSON ----------
   function fromJson(target, idx) {
     const c = current();
     if (!c || !selText) return;
-    const v = clean(selText);
+    const v = clean(selRich);
     const join = (old) => (old ? old + "; " + v : v);
     // Ghi chú giữ nguyên ngắt dòng; mỗi lần thêm nằm trên dòng mới
-    const lines = selText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
+    const lines = selRich.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
     if (target === "meaning") c.meaning = join(c.meaning);
     else if (target === "note") c.note = c.note ? c.note + "\n" + lines : lines;
     else c[target][idx].vi = v;
@@ -203,6 +300,7 @@
       const node = sel.getRangeAt(0).commonAncestorContainer;
       const el = node.nodeType === 1 ? node : node.parentElement;
       selText = text;
+      selRich = el.closest("#jsonContent") ? richText(sel.getRangeAt(0), text) : text;
       if (el.closest("#jsonContent") && !el.closest("textarea,input")) showViPop(sel.getRangeAt(0).getBoundingClientRect());
       else {
         viPop.classList.add("hidden");
@@ -634,6 +732,10 @@
   panel.querySelector("#vbSync").addEventListener("click", sync);
   // phím tắt của app (←/→…) không được ăn phím khi đang gõ trong bảng
   panel.addEventListener("keydown", (e) => e.stopPropagation());
+  panel.addEventListener("input", paintPreview);
+  panel.addEventListener("focusin", (e) => { if (e.target.matches(FMT)) lastField = e.target; });
+  new MutationObserver(paintPreview).observe(panel, { childList: true, subtree: true });
+  paintPreview();
   panel.addEventListener("input", (e) => {
     const c = current(), t = e.target, d = t.dataset;
     if (!c) return;
